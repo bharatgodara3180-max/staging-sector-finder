@@ -1,0 +1,323 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Staging Sector Finder</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #ffffff;
+  color: #171717;
+  font-family: Arial, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#results {
+  width: 100%;
+  max-width: 600px;
+  padding: 25px;
+  text-align: center;
+  margin-bottom: 100px;
+}
+
+.sector {
+  font-size: 25px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.code {
+  font-size: 34px;
+  font-weight: 700;
+  color: #16834b;
+  margin-bottom: 25px;
+}
+
+.message {
+  font-size: 17px;
+  color: #777;
+}
+
+#micButton {
+  position: fixed;
+  bottom: 35px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 76px;
+  height: 76px;
+  border: none;
+  border-radius: 50%;
+  background: #f3dada;
+  color: #c0392b;
+  font-size: 32px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.25s ease;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+}
+
+#micButton.listening {
+  background: #18a558;
+  color: white;
+  box-shadow:
+    0 0 0 8px rgba(24,165,88,0.12),
+    0 0 25px rgba(24,165,88,0.7);
+  animation: glow 1.5s infinite;
+}
+
+@keyframes glow {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(24,165,88,0.5);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(24,165,88,0.9);
+  }
+}
+
+#status {
+  position: fixed;
+  bottom: 125px;
+  width: 100%;
+  text-align: center;
+  font-size: 14px;
+  color: #888;
+  padding: 0 15px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="results">
+  <div class="message">Speak a sector name</div>
+</div>
+
+<div id="status">Tap microphone to start</div>
+
+<button id="micButton" aria-label="Start voice search">
+  🎙
+</button>
+
+<script>
+
+// =====================================
+// PUT YOUR APPS SCRIPT WEB APP URL HERE
+// =====================================
+
+const API_URL = "https://script.google.com/a/macros/shadowfax.in/s/AKfycbw9kTsjJyGrxXMNO6uxXqtWW88le1Yxuh46iI7zaQEHYs8ZMvvDX9wGeaBxTNU__A3yKA/exec";
+
+// =====================================
+
+const micButton = document.getElementById("micButton");
+const statusText = document.getElementById("status");
+const results = document.getElementById("results");
+
+const SpeechRecognition =
+  window.SpeechRecognition ||
+  window.webkitSpeechRecognition;
+
+let recognition = null;
+let listening = false;
+let finalTranscript = "";
+let pendingSearch = false;
+
+if (!SpeechRecognition) {
+  statusText.innerText =
+    "Voice recognition is not supported. Please use Chrome.";
+  micButton.disabled = true;
+}
+
+if (SpeechRecognition) {
+  recognition = new SpeechRecognition();
+  recognition.lang = "en-IN";
+  recognition.continuous = true;
+  recognition.interimResults = true;
+
+  recognition.onresult = function(event) {
+    let transcript = "";
+
+    for (let i = 0; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript + " ";
+    }
+
+    finalTranscript = transcript.trim();
+    statusText.innerText = finalTranscript || "Listening...";
+  };
+
+  recognition.onerror = function(event) {
+    if (event.error === "not-allowed" ||
+        event.error === "service-not-allowed") {
+      listening = false;
+      pendingSearch = false;
+      micButton.classList.remove("listening");
+      statusText.innerText =
+        "Microphone permission denied. Check browser settings.";
+    } else {
+      statusText.innerText = "Voice error: " + event.error;
+    }
+  };
+
+  recognition.onend = function() {
+    if (pendingSearch) {
+      pendingSearch = false;
+      listening = false;
+      micButton.classList.remove("listening");
+
+      if (finalTranscript) {
+        searchSector(finalTranscript);
+      } else {
+        statusText.innerText = "No voice detected. Try again.";
+      }
+    }
+  };
+}
+
+micButton.addEventListener("click", function() {
+
+  if (!recognition) return;
+
+  if (!listening) {
+    finalTranscript = "";
+    listening = true;
+    pendingSearch = false;
+
+    micButton.classList.add("listening");
+    statusText.innerText = "Listening... Speak now";
+
+    try {
+      recognition.start();
+    } catch (error) {
+      listening = false;
+      micButton.classList.remove("listening");
+      statusText.innerText = "Unable to start microphone. Try again.";
+    }
+
+  } else {
+    pendingSearch = true;
+    statusText.innerText = "Processing voice...";
+    recognition.stop();
+  }
+
+});
+
+
+// =====================================
+// SEARCH SECTOR FROM GOOGLE SHEET
+// =====================================
+
+function searchSector(spokenName) {
+
+  const query = spokenName.trim();
+
+  if (!query) {
+    statusText.innerText = "No sector name detected.";
+    return;
+  }
+
+  results.innerHTML =
+    '<div class="message">Searching...</div>';
+
+  statusText.innerText = "Searching: " + query;
+
+  if (API_URL.includes("PASTE_YOUR")) {
+    statusText.innerText = "Please add your Apps Script URL.";
+    return;
+  }
+
+  const callbackName =
+    "sectorCallback_" + Date.now();
+
+  const script = document.createElement("script");
+
+  window[callbackName] = function(data) {
+
+    delete window[callbackName];
+    script.remove();
+
+    if (data.error) {
+      results.innerHTML =
+        '<div class="message">' + escapeHTML(data.error) + '</div>';
+      statusText.innerText = "Search failed";
+      return;
+    }
+
+    showResults(data.results || [], query);
+  };
+
+  script.onerror = function() {
+    delete window[callbackName];
+    script.remove();
+
+    results.innerHTML =
+      '<div class="message">Unable to connect to server.</div>';
+
+    statusText.innerText = "API connection failed";
+  };
+
+  script.src =
+    API_URL +
+    "?q=" + encodeURIComponent(query) +
+    "&callback=" + callbackName;
+
+  document.body.appendChild(script);
+}
+
+
+// =====================================
+// DISPLAY ALL MATCHING RESULTS
+// =====================================
+
+function showResults(data, query) {
+
+  if (!data.length) {
+    results.innerHTML =
+      '<div class="message">No matching sector found</div>';
+
+    statusText.innerText = "No result for: " + query;
+    return;
+  }
+
+  results.innerHTML = data.map(item => `
+    <div class="sector">${escapeHTML(item.sector)}</div>
+    <div class="code">${escapeHTML(item.code)}</div>
+  `).join("");
+
+  statusText.innerText =
+    data.length + " matching result(s) found";
+}
+
+
+// =====================================
+// SAFE TEXT DISPLAY
+// =====================================
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, function(char) {
+    return {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    }[char];
+  });
+}
+
+</script>
+
+</body>
+</html>
