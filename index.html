@@ -7,20 +7,17 @@
 <title>Staging Sector Finder</title>
 
 <style>
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background: #ffffff;
+  background: #fff;
   color: #171717;
   font-family: Arial, sans-serif;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
 }
 
 #results {
@@ -28,13 +25,13 @@ body {
   max-width: 600px;
   padding: 25px;
   text-align: center;
-  margin-bottom: 100px;
+  margin-bottom: 110px;
 }
 
 .sector {
   font-size: 25px;
   font-weight: 600;
-  margin-bottom: 8px;
+  margin: 15px 0 8px;
 }
 
 .code {
@@ -42,6 +39,7 @@ body {
   font-weight: 700;
   color: #16834b;
   margin-bottom: 25px;
+  overflow-wrap: anywhere;
 }
 
 .message {
@@ -62,29 +60,19 @@ body {
   color: #c0392b;
   font-size: 32px;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.25s ease;
-  box-shadow: 0 3px 12px rgba(0,0,0,0.08);
 }
 
 #micButton.listening {
   background: #18a558;
   color: white;
-  box-shadow:
-    0 0 0 8px rgba(24,165,88,0.12),
-    0 0 25px rgba(24,165,88,0.7);
+  box-shadow: 0 0 0 8px rgba(24,165,88,.12),
+              0 0 25px rgba(24,165,88,.7);
   animation: glow 1.5s infinite;
 }
 
 @keyframes glow {
-  0%, 100% {
-    box-shadow: 0 0 10px rgba(24,165,88,0.5);
-  }
-  50% {
-    box-shadow: 0 0 30px rgba(24,165,88,0.9);
-  }
+  0%,100% { box-shadow: 0 0 10px rgba(24,165,88,.5); }
+  50% { box-shadow: 0 0 30px rgba(24,165,88,.9); }
 }
 
 #status {
@@ -96,31 +84,23 @@ body {
   color: #888;
   padding: 0 15px;
 }
-
 </style>
 </head>
 
 <body>
 
 <div id="results">
-  <div class="message">Speak a sector name</div>
+  <div class="message">Tap microphone and speak sector name</div>
 </div>
 
 <div id="status">Tap microphone to start</div>
 
-<button id="micButton" aria-label="Start voice search">
-  🎙
-</button>
+<button id="micButton" aria-label="Microphone">🎙</button>
 
 <script>
 
-// =====================================
-// PUT YOUR APPS SCRIPT WEB APP URL HERE
-// =====================================
-
+// APPS SCRIPT URL
 const API_URL = "https://script.google.com/a/macros/shadowfax.in/s/AKfycbw9kTsjJyGrxXMNO6uxXqtWW88le1Yxuh46iI7zaQEHYs8ZMvvDX9wGeaBxTNU__A3yKA/exec";
-
-// =====================================
 
 const micButton = document.getElementById("micButton");
 const statusText = document.getElementById("status");
@@ -130,94 +110,153 @@ const SpeechRecognition =
   window.SpeechRecognition ||
   window.webkitSpeechRecognition;
 
-let recognition = null;
+let recognition;
 let listening = false;
-let finalTranscript = "";
 let pendingSearch = false;
+let finalTranscript = "";
+let interimTranscript = "";
+let finishTimer = null;
 
 if (!SpeechRecognition) {
-  statusText.innerText =
-    "Voice recognition is not supported. Please use Chrome.";
+  statusText.innerText = "Please use Google Chrome.";
   micButton.disabled = true;
-}
+} else {
 
-if (SpeechRecognition) {
   recognition = new SpeechRecognition();
+
+  // English India recognition
   recognition.lang = "en-IN";
   recognition.continuous = true;
   recognition.interimResults = true;
+  recognition.maxAlternatives = 3;
+
+  recognition.onstart = function() {
+    statusText.innerText = "Listening... Speak clearly";
+  };
 
   recognition.onresult = function(event) {
-    let transcript = "";
 
-    for (let i = 0; i < event.results.length; i++) {
-      transcript += event.results[i][0].transcript + " ";
+    interimTranscript = "";
+
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+
+      const text = event.results[i][0].transcript.trim();
+
+      if (event.results[i].isFinal && text) {
+        finalTranscript += " " + text;
+      } else if (text) {
+        interimTranscript += " " + text;
+      }
     }
 
-    finalTranscript = transcript.trim();
-    statusText.innerText = finalTranscript || "Listening...";
+    const currentText =
+      (finalTranscript + " " + interimTranscript).trim();
+
+    if (currentText) {
+      statusText.innerText = "Heard: " + currentText;
+    }
   };
 
   recognition.onerror = function(event) {
+
+    if (event.error === "no-speech") {
+      statusText.innerText = "No speech detected. Please speak louder.";
+      return;
+    }
+
     if (event.error === "not-allowed" ||
         event.error === "service-not-allowed") {
       listening = false;
       pendingSearch = false;
       micButton.classList.remove("listening");
-      statusText.innerText =
-        "Microphone permission denied. Check browser settings.";
-    } else {
-      statusText.innerText = "Voice error: " + event.error;
+      statusText.innerText = "Microphone permission denied.";
+      return;
     }
+
+    statusText.innerText = "Voice error: " + event.error;
   };
 
   recognition.onend = function() {
+
     if (pendingSearch) {
-      pendingSearch = false;
+
+      clearTimeout(finishTimer);
+
+      // Wait for any delayed final transcript
+      finishTimer = setTimeout(function() {
+
+        pendingSearch = false;
+        listening = false;
+        micButton.classList.remove("listening");
+
+        const spokenText =
+          (finalTranscript + " " + interimTranscript).trim();
+
+        if (spokenText) {
+          searchSector(spokenText);
+        } else {
+          statusText.innerText =
+            "No voice detected. Tap mic and try again.";
+        }
+
+      }, 1000);
+
+    } else if (listening) {
+
+      // Unexpected recognition stop
       listening = false;
       micButton.classList.remove("listening");
-
-      if (finalTranscript) {
-        searchSector(finalTranscript);
-      } else {
-        statusText.innerText = "No voice detected. Try again.";
-      }
+      statusText.innerText =
+        "Listening stopped. Tap mic to try again.";
     }
   };
 }
+
+
+// MIC TOGGLE
 
 micButton.addEventListener("click", function() {
 
   if (!recognition) return;
 
   if (!listening) {
+
+    clearTimeout(finishTimer);
+
     finalTranscript = "";
-    listening = true;
+    interimTranscript = "";
     pendingSearch = false;
+    listening = true;
 
     micButton.classList.add("listening");
-    statusText.innerText = "Listening... Speak now";
+    statusText.innerText = "Listening... Speak sector name";
 
     try {
       recognition.start();
     } catch (error) {
       listening = false;
       micButton.classList.remove("listening");
-      statusText.innerText = "Unable to start microphone. Try again.";
+      statusText.innerText = "Could not start. Try again.";
     }
 
   } else {
-    pendingSearch = true;
-    statusText.innerText = "Processing voice...";
-    recognition.stop();
-  }
 
+    pendingSearch = true;
+    statusText.innerText = "Finishing voice recognition...";
+
+    try {
+      recognition.stop();
+    } catch (error) {
+      pendingSearch = false;
+      listening = false;
+      micButton.classList.remove("listening");
+      statusText.innerText = "Please try again.";
+    }
+  }
 });
 
 
-// =====================================
-// SEARCH SECTOR FROM GOOGLE SHEET
-// =====================================
+// GOOGLE SHEET SEARCH
 
 function searchSector(spokenName) {
 
@@ -233,18 +272,20 @@ function searchSector(spokenName) {
 
   statusText.innerText = "Searching: " + query;
 
-  if (API_URL.includes("PASTE_YOUR")) {
-    statusText.innerText = "Please add your Apps Script URL.";
-    return;
-  }
-
-  const callbackName =
-    "sectorCallback_" + Date.now();
-
+  const callbackName = "sectorCallback_" + Date.now();
   const script = document.createElement("script");
+
+  const timeout = setTimeout(function() {
+    delete window[callbackName];
+    script.remove();
+    results.innerHTML =
+      '<div class="message">Server response timeout.</div>';
+    statusText.innerText = "API not responding";
+  }, 15000);
 
   window[callbackName] = function(data) {
 
+    clearTimeout(timeout);
     delete window[callbackName];
     script.remove();
 
@@ -259,17 +300,16 @@ function searchSector(spokenName) {
   };
 
   script.onerror = function() {
+    clearTimeout(timeout);
     delete window[callbackName];
     script.remove();
 
     results.innerHTML =
       '<div class="message">Unable to connect to server.</div>';
-
     statusText.innerText = "API connection failed";
   };
 
-  script.src =
-    API_URL +
+  script.src = API_URL +
     "?q=" + encodeURIComponent(query) +
     "&callback=" + callbackName;
 
@@ -277,16 +317,13 @@ function searchSector(spokenName) {
 }
 
 
-// =====================================
-// DISPLAY ALL MATCHING RESULTS
-// =====================================
+// SHOW RESULTS
 
 function showResults(data, query) {
 
   if (!data.length) {
     results.innerHTML =
       '<div class="message">No matching sector found</div>';
-
     statusText.innerText = "No result for: " + query;
     return;
   }
@@ -301,9 +338,7 @@ function showResults(data, query) {
 }
 
 
-// =====================================
-// SAFE TEXT DISPLAY
-// =====================================
+// SAFE DISPLAY
 
 function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, function(char) {
@@ -318,6 +353,5 @@ function escapeHTML(value) {
 }
 
 </script>
-
 </body>
 </html>
