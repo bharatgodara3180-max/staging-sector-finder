@@ -36,6 +36,7 @@
 <div id="out"></div>
 <button id="mic" aria-label="Dabake rakho aur bolo"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg></button>
 <div id="msg"></div>
+<div id="typ" style="display:none;position:fixed;left:0;right:0;top:calc(50% + 190px);padding:0 24px;text-align:center"><input id="typq" placeholder="ya yahan type karo / keyboard ka mic use karo" autocomplete="off" style="width:100%;max-width:420px;padding:12px 14px;border-radius:12px;border:1px solid var(--mut);background:var(--card);color:var(--fg);font-size:16px;-webkit-user-select:text;user-select:text"></div>
 <script>
 /* ===== SETTINGS ===== */
 // Google Sheet: File -> Share -> Publish to web -> (sheet tab) -> CSV -> Publish, aur wo link yahan daalo.
@@ -122,7 +123,8 @@ var FALLBACK_CSV = "";
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   var rec=null, session=false, running=false, wantStop=false, retryTimer=null, emptyRuns=0, sid=0, guardTimer=null;
   var heard=[], interim='', err='', trail=[];
-  var VER='v5';
+  var VER='v6';
+  var LANGS=['en-US','en-IN','en-GB'], li=0; try{ li=parseInt(localStorage.getItem('sf_li')||'0',10)||0 }catch(e){}
   var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   var tapMode=isIOS;                                 // iPhone par dabake rakhte hi touch cancel ho jata hai -> tap mode
   try{ if(localStorage.getItem('sf_tap')==='1')tapMode=true }catch(e){}
@@ -131,7 +133,7 @@ var FALLBACK_CSV = "";
   function getRec(){
     if(rec)return rec;
     var r=new SR();
-    r.lang='en-IN'; r.interimResults=true; r.maxAlternatives=5; r.continuous=false;
+    r.lang=LANGS[li%LANGS.length]; r.interimResults=true; r.maxAlternatives=5; r.continuous=false;
     ['audiostart','soundstart','speechstart','speechend','soundend','audioend','nomatch'].forEach(function(n){ r['on'+n]=function(){trail.push(n)} });
     r.onstart=function(){ trail.push('start'); running=true; if(wantStop){try{r.stop()}catch(x){}} };
     r.onresult=function(ev){
@@ -163,12 +165,19 @@ var FALLBACK_CSV = "";
           $('msg').textContent='Is phone par dabake rakhna kaam nahi kar raha. Ab mic ko tap karo, bolo, phir dubara tap karke roko.';
           return;
         }
-        $('msg').textContent='Kuch sunayi nahi diya, dubara bolo ['+VER+' '+trail.join('>')+']';return}
+        if(trail.indexOf('soundstart')<0){            // mic khula par awaaz detect nahi hui -> agli baar dusri language try
+          li=(li+1)%LANGS.length; try{localStorage.setItem('sf_li',String(li))}catch(e){}
+        }
+        $('msg').textContent='Kuch sunayi nahi diya, dubara bolo ['+VER+' '+LANGS[li]+' '+trail.join('>')+']';
+        showType();return}
       emptyRuns=0;
       $('msg').textContent='Suna: "'+c[0]+'"';
       lookup(c);
     };
     rec=r; return r;
+  }
+  function showType(){
+    var t=$('typ'); if(t)t.style.display='block';
   }
   function doStart(){
     var r=getRec();
@@ -215,6 +224,7 @@ var FALLBACK_CSV = "";
   mic.addEventListener('contextmenu',function(e){e.preventDefault()});
   mic.addEventListener('keydown',function(e){if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();press()}});
   mic.addEventListener('keyup',function(e){if(e.key===' '||e.key==='Enter')release()});
+  $('typq').addEventListener('keydown',function(e){ if(e.key==='Enter'){ var v=this.value.trim(); if(v){clear();lookup([v])} } });
   load(); setInterval(load,600000);
 })();
 </script>
