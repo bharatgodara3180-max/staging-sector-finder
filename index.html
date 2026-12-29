@@ -87,7 +87,7 @@ var FALLBACK_CSV = "";
       $('out').innerHTML='<div class="card bad"><div class="code">Kaun sa?</div><div class="chips">'+
         list.map(function(t,i){return '<button class="chip" data-i="'+i+'">'+esc(t.r.sector)+'<b>'+esc(t.r.code)+'</b></button>'}).join('')+'</div></div>';
       Array.prototype.forEach.call($('out').querySelectorAll('.chip'),function(b){
-        b.onclick=function(){show(list[+b.getAttribute('data-i')].r);persistReload()}});
+        b.onclick=function(){show(list[+b.getAttribute('data-i')].r)}});
       return;
     }
     bad('Nahi mila');
@@ -123,20 +123,21 @@ var FALLBACK_CSV = "";
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   var rec=null, session=false, running=false, wantStop=false, retryTimer=null, emptyRuns=0, sid=0, guardTimer=null;
   var heard=[], interim='', err='', trail=[];
-  var VER='v7';
-  var LANGS=['en-US','en-IN','en-GB'], li=0; try{ li=parseInt(localStorage.getItem('sf_li')||'0',10)||0 }catch(e){}
+  var VER='v8';
+  var LANGS=['en-US'], li=0;
   var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   var tapMode=isIOS;                                 // iPhone par dabake rakhte hi touch cancel ho jata hai -> tap mode
   try{ if(localStorage.getItem('sf_tap')==='1')tapMode=true }catch(e){}
   var mic=$('mic');
   function live(t){ $('out').innerHTML=t?'<div class="live">'+esc(t)+'</div>':'' }
   function getRec(){
-    if(rec)return rec;
+    if(rec)return rec;                               // har session ke liye naya object (diag A jaisa)
     var r=new SR();
-    r.lang=LANGS[li%LANGS.length]; r.interimResults=true; r.maxAlternatives=5; r.continuous=false;
-    ['audiostart','soundstart','speechstart','speechend','soundend','audioend','nomatch'].forEach(function(n){ r['on'+n]=function(){trail.push(n)} });
-    r.onstart=function(){ trail.push('start'); running=true; if(wantStop){try{r.stop()}catch(x){}} };
+    r.lang='en-US'; r.interimResults=true; r.maxAlternatives=1; r.continuous=false;
+    ['audiostart','soundstart','speechstart','speechend','soundend','audioend','nomatch'].forEach(function(n){ r['on'+n]=function(){ if(r===rec)trail.push(n) } });
+    r.onstart=function(){ if(r!==rec)return; trail.push('start'); running=true; if(wantStop){try{r.stop()}catch(x){}} };
     r.onresult=function(ev){
+      if(r!==rec)return;
       var txt='';
       for(var i=0;i<ev.results.length;i++){
         var res=ev.results[i];
@@ -146,18 +147,20 @@ var FALLBACK_CSV = "";
       interim=txt; if(session)live(txt);
     };
     r.onerror=function(ev){
+      if(r!==rec)return;
       err=ev.error; trail.push('err:'+ev.error);
       var m={'not-allowed':'Mic ki permission allow karo (Settings me bhi check karo)','service-not-allowed':'Mic / Siri dictation band hai -- iPhone Settings me on karo','audio-capture':'Mic nahi mila','network':'Internet chahiye'};
       if(m[ev.error])$('msg').textContent=m[ev.error];
     };
     r.onend=function(){
+      if(r!==rec)return; rec=null;                  // is object ka kaam khatam, agli baar naya banega
       trail.push('end'); running=false; clearTimeout(guardTimer); mic.classList.remove('on');
       if(!session)return;
       session=false;
       if(err&&err!=='no-speech'&&err!=='aborted')return;
       var c=heard.length?heard:(interim?[interim]:[]);
       if(!c.length){
-        emptyRuns++; rec=null;                      // agli baar naya voice object banega
+        emptyRuns++;
         live('');
         var heardAudio=trail.indexOf('audiostart')>=0;
         if(!tapMode&&!heardAudio){                   // iPhone ne dabate hi mic start hone nahi diya -> tap mode
@@ -165,26 +168,14 @@ var FALLBACK_CSV = "";
           $('msg').textContent='Is phone par dabake rakhna kaam nahi kar raha. Ab mic ko tap karo, bolo, phir dubara tap karke roko.';
           return;
         }
-        if(trail.indexOf('soundstart')<0){            // mic khula par awaaz detect nahi hui -> agli baar dusri language try
-          li=(li+1)%LANGS.length; try{localStorage.setItem('sf_li',String(li))}catch(e){}
-        }
         $('msg').textContent='Kuch sunayi nahi diya, dubara bolo ['+VER+' '+LANGS[li]+' '+trail.join('>')+']';
-        showType();persistReload();return}
+        showType();return}
       emptyRuns=0;
       $('msg').textContent='Suna: "'+c[0]+'"';
       lookup(c);
-      if(!$('out').querySelector('.chip'))persistReload();
+      
     };
     rec=r; return r;
-  }
-  // iPhone Safari ki bug: ek page par dusri baar voice nahi sunta. Isliye har session ke baad page reload hota hai
-  // aur result wapas dikha diya jata hai.
-  function persistReload(){
-    if(!isIOS)return;
-    try{
-      sessionStorage.setItem('sf_state',JSON.stringify({out:$('out').innerHTML,msg:$('msg').textContent,typ:$('typ').style.display==='block'}));
-    }catch(e){return}
-    setTimeout(function(){ location.reload() },350);
   }
   function showType(){
     var t=$('typ'); if(t)t.style.display='block';
@@ -215,12 +206,12 @@ var FALLBACK_CSV = "";
     wantStop=true;
     if(retryTimer){ clearTimeout(retryTimer); retryTimer=null; session=false; mic.classList.remove('on'); $('msg').textContent=''; return }
     if(running){ try{rec.stop()}catch(x){} }
-    var my=sid; clearTimeout(guardTimer);
+    var my=sid, mine=rec; clearTimeout(guardTimer);
     guardTimer=setTimeout(function(){          // sirf isi session ke liye, naye session ko kabhi nahi chhuta
-      if(!session||my!==sid||!rec)return;
-      try{rec.abort()}catch(x){}
-      setTimeout(function(){ if(session&&my===sid&&rec&&rec.onend)rec.onend() },300);
-    },3000);
+      if(!session||my!==sid||!mine||mine!==rec)return;
+      try{mine.abort()}catch(x){}
+      setTimeout(function(){ if(session&&my===sid&&mine===rec&&mine.onend)mine.onend() },300);
+    },4000);
   }
   mic.addEventListener('pointerdown',function(e){
     if(tapMode)return;
