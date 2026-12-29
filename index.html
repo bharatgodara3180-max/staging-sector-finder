@@ -1,155 +1,341 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1220">
-<title>Sector Finder</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Staging Sector Finder</title>
+
 <style>
-  :root{--bg:#f4f6fb;--fg:#0f172a;--mut:#64748b;--card:#ffffff;--acc:#2563eb;--acc2:#1d4ed8;--ok:#16a34a;--bad:#dc2626;--ring:rgba(37,99,235,.28)}
-  @media (prefers-color-scheme:dark){:root{--bg:#0b1220;--fg:#f1f5f9;--mut:#94a3b8;--card:#162033;--acc:#3b82f6;--acc2:#2563eb;--ring:rgba(59,130,246,.35)}}
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{height:100%;margin:0}
-  body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;
-       -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-  #msg{min-height:20px}
-  #app{position:fixed;left:0;right:0;top:0;height:100%;overflow:hidden}
-  #mic{position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;border:0;padding:0;
-       background:linear-gradient(145deg,var(--acc),var(--acc2));color:#fff;cursor:pointer;touch-action:none;outline:none;
-       box-shadow:0 10px 30px var(--ring);transition:transform .12s,box-shadow .2s,background .2s;display:flex;align-items:center;justify-content:center}
-  #mic svg{width:64px;height:64px;fill:currentColor;pointer-events:none}
-  #mic.on{transform:scale(1.08);background:linear-gradient(145deg,#ef4444,#dc2626);animation:ring 1.1s infinite}
-  @keyframes ring{0%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}100%{box-shadow:0 0 0 36px rgba(239,68,68,0)}}
-  #out{position:absolute;left:0;right:0;bottom:calc(50% + 100px);top:16px;display:flex;align-items:flex-end;justify-content:center;padding:0 16px;pointer-events:none}
-  .card{max-width:440px;width:100%;background:var(--card);border-radius:22px;padding:22px 18px;text-align:center;box-shadow:0 8px 30px rgba(15,23,42,.12);animation:pop .18s ease-out}
-  @keyframes pop{from{transform:translateY(8px) scale(.97);opacity:0}to{transform:none;opacity:1}}
-  .card .code{font-size:min(26vw,120px);font-weight:800;line-height:1;color:var(--ok);word-break:break-word}
-  .live{max-width:440px;width:100%;text-align:center;font-size:28px;font-weight:600;line-height:1.25;color:var(--fg);padding:0 8px;word-break:break-word}
-  .card .sec{margin-top:8px;font-size:20px;color:var(--mut)}
-  .card.bad .code{color:var(--bad);font-size:24px;font-weight:700}
-  .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px;pointer-events:auto}
-  .chip{border:1px solid var(--mut);background:transparent;color:var(--fg);padding:9px 14px;border-radius:999px;font-size:16px;cursor:pointer}
-  .chip b{margin-left:6px;color:var(--ok)}
-  #msg{position:absolute;left:0;right:0;top:calc(50% + 92px);text-align:center;color:var(--mut);font-size:15px;padding:0 20px}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: Arial, sans-serif;
+  background: #f5f6f8;
+  color: #222;
+}
+
+.container {
+  width: 100%;
+  max-width: 650px;
+  margin: 25px auto;
+}
+
+h2 {
+  text-align: center;
+  font-size: 23px;
+  margin-bottom: 25px;
+}
+
+#searchBox {
+  width: 100%;
+  padding: 17px;
+  font-size: 18px;
+  border: 1px solid #d5d5d5;
+  border-radius: 10px;
+  outline: none;
+  background: white;
+}
+
+#searchBox:focus {
+  border-color: #16834b;
+  box-shadow: 0 0 0 2px rgba(22,131,75,0.10);
+}
+
+#count {
+  margin: 18px 3px 12px;
+  font-size: 14px;
+  color: #777;
+}
+
+#results {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.result {
+  background: white;
+  padding: 16px;
+  border-radius: 9px;
+  border: 1px solid #e5e5e5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.sector {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.code {
+  font-size: 15px;
+  font-weight: 700;
+  color: #16834b;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.message {
+  text-align: center;
+  color: #888;
+  background: white;
+  padding: 30px 10px;
+  border-radius: 9px;
+}
+
 </style>
 </head>
+
 <body>
-<div id="app">
-<div id="out"></div>
-<button id="mic" aria-label="Tap karo aur bolo"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg></button>
-<div id="msg"></div>
-<div id="typ" style="position:absolute;left:0;right:0;top:calc(50% + 128px);padding:0 24px;text-align:center"><input id="typq" type="text" inputmode="text" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Mic tap karo, phir keyboard ka mic dabao" style="width:100%;max-width:420px;padding:13px 16px;border-radius:14px;border:1px solid var(--mut);background:var(--card);color:var(--fg);font-size:17px;text-align:center;-webkit-user-select:text;user-select:text"></div>
+
+<div class="container">
+
+  <h2>Staging Sector Finder</h2>
+
+  <input
+    type="text"
+    id="searchBox"
+    placeholder="Search sector name..."
+    autocomplete="off"
+    autofocus
+  >
+
+  <div id="count">Loading sectors...</div>
+
+  <div id="results">
+    <div class="message">Loading data...</div>
+  </div>
+
 </div>
+
+
 <script>
-/* ===== SETTINGS ===== */
-// Google Sheet: File -> Share -> Publish to web -> (sheet tab) -> CSV -> Publish, aur wo link yahan daalo.
-// Sheet me 2 columns: Sector Name | Stagging code
-var SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSVPQ97T3gKij1qg5-XwLiJL7ASBdq4QwZXqdNzR00PoGH4RED73IXR9QML4Hr_SIlyAe0jtscGmgrB/pub?gid=0&single=true&output=csv";
-// Link set na ho to (ya fetch fail ho) ye list use hogi. Format: "Sector Name,Stagging code" ek line me.
-var FALLBACK_CSV = "";
-/* ==================== */
-(function(){
-  var rows=[], $=function(i){return document.getElementById(i)};
-  var NUM={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50};
-  function norm(t){
-    return String(t||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean)
-      .map(function(x){return (x in NUM)?String(NUM[x]):x}).join('');
-  }
-  function lev(a,b){
-    if(a===b)return 0;if(!a.length)return b.length;if(!b.length)return a.length;
-    var p=[],i,j;for(j=0;j<=b.length;j++)p[j]=j;
-    for(i=1;i<=a.length;i++){var c=[i];for(j=1;j<=b.length;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1))}p=c}
-    return p[b.length];
-  }
-  function score(q,k){
-    if(q===k)return 0;
-    if(k.indexOf(q)===0||q.indexOf(k)===0)return .15;
-    if(k.indexOf(q)>=0||q.indexOf(k)>=0)return .25;
-    return lev(q,k)/Math.max(q.length,k.length);
-  }
-  function find(cands){
-    var seen={};
-    cands.forEach(function(c){var q=norm(c);if(!q)return;
-      rows.forEach(function(r){var s=score(q,r.k),o=seen[r.sector];if(!o||s<o.s)seen[r.sector]={s:s,r:r}})});
-    return Object.keys(seen).map(function(k){return seen[k]}).sort(function(a,b){return a.s-b.s}).slice(0,4);
-  }
-  function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-  function clear(){$('out').innerHTML='';$('msg').textContent=''}
-  function show(r){
-    $('out').innerHTML='<div class="card"><div class="code">'+esc(r.code)+'</div><div class="sec">'+esc(r.sector)+'</div></div>';
-  }
-  function bad(t){$('out').innerHTML='<div class="card bad"><div class="code">'+esc(t)+'</div></div>'}
-  function lookup(cands){
-    cands=cands.filter(Boolean);
-    if(!cands.length){$('msg').textContent='Kuch sunayi nahi diya, dubara try karo';return}
-    if(!rows.length){bad('Mapping load nahi hui');return}
-    var top=find(cands);
-    if(top.length&&top[0].s<=.2&&(top.length<2||top[1].s-top[0].s>.08)){show(top[0].r);return}
-    var list=top.filter(function(t){return t.s<=.6});
-    if(list.length&&top[0].s<=.45){
-      $('out').innerHTML='<div class="card bad"><div class="code">Kaun sa?</div><div class="chips">'+
-        list.map(function(t,i){return '<button class="chip" data-i="'+i+'">'+esc(t.r.sector)+'<b>'+esc(t.r.code)+'</b></button>'}).join('')+'</div></div>';
-      Array.prototype.forEach.call($('out').querySelectorAll('.chip'),function(b){
-        b.onclick=function(){show(list[+b.getAttribute('data-i')].r)}});
+
+// ======================================
+// GOOGLE APPS SCRIPT WEB APP URL
+// ======================================
+
+const API_URL = "https://script.google.com/macros/s/AKfycbw2DEdSL0cfLDI6nhJCqGlZyN_5eQ9zJc8C0Lch9U1-hyvHcZrpWyLPscrnbaqOC-Zw/exec";
+
+// ======================================
+
+const searchBox = document.getElementById("searchBox");
+const resultsBox = document.getElementById("results");
+const countBox = document.getElementById("count");
+
+let allSectors = [];
+let loaded = false;
+
+
+// ======================================
+// LOAD ALL DATA FROM GOOGLE SHEET
+// ======================================
+
+function loadSectors() {
+
+  const callbackName =
+    "sectorCallback_" +
+    Date.now() +
+    "_" +
+    Math.floor(Math.random() * 10000);
+
+  const script = document.createElement("script");
+
+  let completed = false;
+
+  window[callbackName] = function(data) {
+
+    if (completed) return;
+    completed = true;
+
+    delete window[callbackName];
+    script.remove();
+
+    if (!data.success) {
+
+      countBox.innerText = "Data loading failed";
+
+      resultsBox.innerHTML =
+        '<div class="message">' +
+        escapeHTML(data.error || "Unknown error") +
+        '</div>';
+
       return;
     }
-    bad('Nahi mila');
-    $('msg').textContent='"'+cands[0]+'"';
+
+    allSectors = data.results || [];
+    loaded = true;
+
+    countBox.innerText =
+      allSectors.length + " sectors available";
+
+    resultsBox.innerHTML =
+      '<div class="message">Type anything to search sectors</div>';
+
+    searchBox.focus();
+  };
+
+
+  script.onerror = function() {
+
+    if (completed) return;
+    completed = true;
+
+    delete window[callbackName];
+    script.remove();
+
+    countBox.innerText = "Connection failed";
+
+    resultsBox.innerHTML =
+      '<div class="message">Unable to connect to Google Sheet.</div>';
+  };
+
+
+  script.src =
+    API_URL +
+    "?callback=" +
+    callbackName;
+
+  document.body.appendChild(script);
+
+
+  setTimeout(function() {
+
+    if (completed) return;
+    completed = true;
+
+    delete window[callbackName];
+    script.remove();
+
+    countBox.innerText = "Server timeout";
+
+    resultsBox.innerHTML =
+      '<div class="message">Please refresh and try again.</div>';
+
+  }, 20000);
+
+}
+
+
+// ======================================
+// LIVE SEARCH
+// ======================================
+
+searchBox.addEventListener("input", function() {
+
+  if (!loaded) return;
+
+  const query = searchBox.value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+
+  if (!query) {
+
+    countBox.innerText =
+      allSectors.length + " sectors available";
+
+    resultsBox.innerHTML =
+      '<div class="message">Type anything to search sectors</div>';
+
+    return;
   }
-  /* ---- data ---- */
-  function parseCsv(t){
-    var out=[],row=[],f='',q=false,i,c;
-    t=String(t||'').replace(/^\ufeff/,'');
-    for(i=0;i<t.length;i++){c=t[i];
-      if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
-      else if(c==='"')q=true;
-      else if(c===','||c==='\t'){row.push(f);f=''}
-      else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);out.push(row);row=[];f=''}
-      else f+=c}
-    if(f!==''||row.length){row.push(f);out.push(row)}
-    return out;
-  }
-  function setRows(csv){
-    var g=parseCsv(csv).map(function(r){return [(r[0]||'').trim(),(r[1]||'').trim()]}).filter(function(r){return r[0]&&r[1]});
-    if(g.length&&/^sector/i.test(g[0][0]))g.shift();
-    rows=g.map(function(r){return{sector:r[0],code:r[1],k:norm(r[0])}});
-  }
-  function load(){
-    setRows(FALLBACK_CSV);
-    if(!SHEET_CSV_URL){if(!rows.length)$('msg').textContent='SHEET_CSV_URL set nahi hai';return}
-    fetch(SHEET_CSV_URL,{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.text()})
-      .then(function(t){setRows(t);try{localStorage.setItem('sf_csv',t)}catch(e){}})
-      .catch(function(){try{var t=localStorage.getItem('sf_csv');if(t&&!rows.length)setRows(t)}catch(e){}
-        if(!rows.length)$('msg').textContent='Sheet load nahi hui'});
-  }
-  /* ---- keyboard ka mic (iPhone dictation) ---- */
-  var mic=$('mic'), q=$('typq'), app=$('app'), tm=null;
-  function fit(){                                   // keyboard khulne par layout visible hisse me aa jaye
-    var v=window.visualViewport; if(!v)return;
-    app.style.top=v.offsetTop+'px'; app.style.height=v.height+'px';
-  }
-  if(window.visualViewport){ visualViewport.addEventListener('resize',fit); visualViewport.addEventListener('scroll',fit); fit() }
-  function go(){
-    clearTimeout(tm);
-    var v=q.value.trim(); if(v.length<2)return;
-    lookup([v]);
-    $('msg').textContent='Suna: "'+v+'"';
-    q.blur();                                       // keyboard band, result dikhe
-  }
-  mic.addEventListener('click',function(){
-    clearTimeout(tm); q.value=''; clear();
-    $('msg').textContent='Keyboard ka mic dabao aur bolo';
-    q.focus();                                      // user ke tap ke andar hi, tabhi iPhone keyboard kholta hai
+
+
+  const matches = allSectors.filter(item => {
+
+    return item.sector
+      .toLowerCase()
+      .includes(query);
+
   });
-  q.addEventListener('input',function(){
-    clearTimeout(tm);
-    live(q.value);
-    tm=setTimeout(go,1400);                          // bolna ruka -> khud search
+
+
+  countBox.innerText =
+    matches.length + " matching sector(s)";
+
+
+  if (matches.length === 0) {
+
+    resultsBox.innerHTML =
+      '<div class="message">No matching sector found</div>';
+
+    return;
+  }
+
+
+  resultsBox.innerHTML = matches.map(item => `
+
+    <div class="result">
+
+      <div class="sector">
+        ${escapeHTML(item.sector)}
+      </div>
+
+      <div class="code">
+        ${escapeHTML(item.code)}
+      </div>
+
+    </div>
+
+  `).join("");
+
+});
+
+
+// ======================================
+// SAFE HTML
+// ======================================
+
+function escapeHTML(value) {
+
+  return String(value).replace(/[&<>"']/g, function(char) {
+
+    return {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    }[char];
+
   });
-  q.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); go() } });
-  function live(t){ $('out').innerHTML=t?'<div class="live">'+esc(t)+'</div>':'' }
-  load(); setInterval(load,600000);
-})();
+
+}
+
+
+// ======================================
+// START APPLICATION
+// ======================================
+
+if (
+  API_URL.includes("PASTE_YOUR") ||
+  !API_URL.startsWith("https://")
+) {
+
+  countBox.innerText = "API URL missing";
+
+  resultsBox.innerHTML =
+    '<div class="message">Please configure Apps Script URL.</div>';
+
+} else {
+
+  loadSectors();
+
+}
+
 </script>
+
 </body>
 </html>
