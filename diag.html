@@ -20,6 +20,7 @@ button.gray{background:#64748b;text-align:center}
 <button onclick="T('gum2')">D. Mic stream band karke, 0.7s ruk ke voice</button>
 <button onclick="T('cont')">E. Ek lambi session (continuous)<small>bolo, phir neeche Stop dabao</small></button>
 <button onclick="T('auto')" style="background:#16a34a">G. Continuous + khud stop() (naya test)<small>bolo, 1.5s chup raho, page khud stop() karega. 3 baar lagatar chalao</small></button>
+<button onclick="T('wd')" style="background:#7c3aed">H. G + khud retry (atke to naya session)<small>bolte raho "Rithala, Rithala..." jab tak result na aaye</small></button>
 <button onclick="T('rec')">F. Sirf recording (voice recognition nahi)<small>3 sec record, volume bar dikhega</small></button>
 <button class="stop" onclick="stopAll()">Stop</button>
 <button class="gray" onclick="document.getElementById('log').textContent=''">Log saaf karo</button>
@@ -53,6 +54,19 @@ function T(k){
       me.onresult=function(e){orr(e);kick('result ke baad chup')};
       me.onspeechend=function(){ose();kick('speechend')};
       cur.start();log('start() called (continuous + auto stop)')}
+    else if(k==='wd'){
+      var tries=0,stopped=false;
+      (function go(){
+        tries++; var me=mk(true); cur=me; bind(me); var idle=null,wd=null,gotSpeech=false;
+        var orr=me.onresult,ose=me.onspeechend,oas=me.onaudiostart,oss=me.onspeechstart,oe=me.onend;
+        function kick(why){clearTimeout(idle);idle=setTimeout(function(){log('auto stop() ('+why+')');try{me.stop()}catch(e){}},1500)}
+        me.onaudiostart=function(){oas();wd=setTimeout(function(){ if(!gotSpeech&&!stopped){log('WATCHDOG: awaaz nahi aayi, abort + naya session (try '+(tries+1)+')');me.onend=function(){};try{me.abort()}catch(e){} if(tries<3)setTimeout(go,150);else log('3 try ke baad bhi nahi')}},3500)};
+        me.onspeechstart=function(){oss();gotSpeech=true;clearTimeout(wd)};
+        me.onresult=function(e){orr(e);gotSpeech=true;clearTimeout(wd);kick('result ke baad chup')};
+        me.onspeechend=function(){ose();kick('speechend')};
+        me.onend=function(){oe();clearTimeout(idle);clearTimeout(wd);stopped=true};
+        try{me.start();log('start() called (try '+tries+')')}catch(e){log('start EXC '+e.name)}
+      })()}
     else if(k==='cont'){cur=mk(true);bind(cur);cur.start();log('start() called (continuous) -- bolo, phir Stop')}
     else if(k==='gum'){
       navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){stream=s;log('mic stream mila');var done=level(s);
