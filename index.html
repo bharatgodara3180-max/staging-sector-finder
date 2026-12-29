@@ -123,7 +123,7 @@ var FALLBACK_CSV = "";
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   var rec=null, session=false, running=false, wantStop=false, retryTimer=null, emptyRuns=0, sid=0, guardTimer=null;
   var heard=[], interim='', err='', trail=[];
-  var VER='v9';
+  var VER='v8';
   var LANGS=['en-US'], li=0;
   var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   var tapMode=isIOS;                                 // iPhone par dabake rakhte hi touch cancel ho jata hai -> tap mode
@@ -134,7 +134,7 @@ var FALLBACK_CSV = "";
     if(rec)return rec;                               // har session ke liye naya object (diag A jaisa)
     var r=new SR();
     r.lang='en-US'; r.interimResults=true; r.maxAlternatives=1; r.continuous=false;
-    ['audiostart','soundstart','speechstart','speechend','soundend','audioend','nomatch'].forEach(function(n){ r['on'+n]=function(){ if(r===rec){trail.push(n); if(n==='speechend'){try{r.stop()}catch(x){}}} } });
+    ['audiostart','soundstart','speechstart','speechend','soundend','audioend','nomatch'].forEach(function(n){ r['on'+n]=function(){ if(r===rec)trail.push(n) } });
     r.onstart=function(){ if(r!==rec)return; trail.push('start'); running=true; if(wantStop){try{r.stop()}catch(x){}} };
     r.onresult=function(ev){
       if(r!==rec)return;
@@ -145,7 +145,6 @@ var FALLBACK_CSV = "";
         if(res.isFinal&&i===ev.results.length-1){heard=[];for(var j=0;j<res.length;j++)heard.push(res[j].transcript)}
       }
       interim=txt; if(session)live(txt);
-      if(ev.results[ev.results.length-1].isFinal){try{r.stop()}catch(x){}}
     };
     r.onerror=function(ev){
       if(r!==rec)return;
@@ -154,7 +153,7 @@ var FALLBACK_CSV = "";
       if(m[ev.error])$('msg').textContent=m[ev.error];
     };
     r.onend=function(){
-      if(r!==rec)return; rec=null; try{r.stop()}catch(x){} try{r.abort()}catch(x){}                  // is object ka kaam khatam, agli baar naya banega
+      if(r!==rec)return; rec=null;                  // is object ka kaam khatam, agli baar naya banega
       trail.push('end'); running=false; clearTimeout(guardTimer); mic.classList.remove('on');
       if(!session)return;
       session=false;
