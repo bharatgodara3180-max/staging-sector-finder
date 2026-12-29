@@ -19,6 +19,7 @@ button.gray{background:#64748b;text-align:center}
 <button onclick="T('gum')">C. Pehle mic stream, phir voice<small>stream saath me khula rehta hai</small></button>
 <button onclick="T('gum2')">D. Mic stream band karke, 0.7s ruk ke voice</button>
 <button onclick="T('cont')">E. Ek lambi session (continuous)<small>bolo, phir neeche Stop dabao</small></button>
+<button onclick="T('auto')" style="background:#16a34a">G. Continuous + khud stop() (naya test)<small>bolo, 1.5s chup raho, page khud stop() karega. 3 baar lagatar chalao</small></button>
 <button onclick="T('rec')">F. Sirf recording (voice recognition nahi)<small>3 sec record, volume bar dikhega</small></button>
 <button class="stop" onclick="stopAll()">Stop</button>
 <button class="gray" onclick="document.getElementById('log').textContent=''">Log saaf karo</button>
@@ -46,6 +47,12 @@ function T(k){
   try{
     if(k==='plain'){cur=mk(false);bind(cur);cur.start();log('start() called')}
     else if(k==='reuse'){reuse=reuse||mk(false);bind(reuse);cur=reuse;cur.start();log('start() called (reuse)')}
+    else if(k==='auto'){
+      cur=mk(true);bind(cur);var me=cur,idle=null,orr=me.onresult,ose=me.onspeechend;
+      function kick(why){clearTimeout(idle);idle=setTimeout(function(){log('auto stop() called ('+why+')');try{me.stop()}catch(e){log('stop err '+e.name)}},1500)}
+      me.onresult=function(e){orr(e);kick('result ke baad chup')};
+      me.onspeechend=function(){ose();kick('speechend')};
+      cur.start();log('start() called (continuous + auto stop)')}
     else if(k==='cont'){cur=mk(true);bind(cur);cur.start();log('start() called (continuous) -- bolo, phir Stop')}
     else if(k==='gum'){
       navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){stream=s;log('mic stream mila');var done=level(s);
