@@ -123,18 +123,18 @@ var FALLBACK_CSV = "";
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   var rec=null, session=false, running=false, wantStop=false, retryTimer=null, emptyRuns=0, sid=0, guardTimer=null;
   var heard=[], interim='', err='', trail=[];
-  var VER='v10';
+  var VER='v9';
   var LANGS=['en-US'], li=0;
   var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  var tapMode=false, autoStop=false, pressT=0;                                 // iPhone par dabake rakhte hi touch cancel ho jata hai -> tap mode
-  
+  var tapMode=isIOS;                                 // iPhone par dabake rakhte hi touch cancel ho jata hai -> tap mode
+  try{ if(localStorage.getItem('sf_tap')==='1')tapMode=true }catch(e){}
   var mic=$('mic');
   function live(t){ $('out').innerHTML=t?'<div class="live">'+esc(t)+'</div>':'' }
   function getRec(){
     if(rec)return rec;                               // har session ke liye naya object (diag A jaisa)
     var r=new SR();
-    r.lang='en-US'; r.interimResults=true; r.maxAlternatives=1; r.continuous=true;                // dabake rakhne tak sunta rahe
-    ['audiostart','soundstart','speechstart','speechend','soundend','audioend','nomatch'].forEach(function(n){ r['on'+n]=function(){ if(r===rec){trail.push(n); if(n==='speechend'&&autoStop){try{r.stop()}catch(x){}}} } });
+    r.lang='en-US'; r.interimResults=true; r.maxAlternatives=1; r.continuous=false;
+    ['audiostart','soundstart','speechstart','speechend','soundend','audioend','nomatch'].forEach(function(n){ r['on'+n]=function(){ if(r===rec){trail.push(n); if(n==='speechend'){try{r.stop()}catch(x){}}} } });
     r.onstart=function(){ if(r!==rec)return; trail.push('start'); running=true; if(wantStop){try{r.stop()}catch(x){}} };
     r.onresult=function(ev){
       if(r!==rec)return;
@@ -142,10 +142,10 @@ var FALLBACK_CSV = "";
       for(var i=0;i<ev.results.length;i++){
         var res=ev.results[i];
         txt+=(txt?' ':'')+res[0].transcript;
-        
+        if(res.isFinal&&i===ev.results.length-1){heard=[];for(var j=0;j<res.length;j++)heard.push(res[j].transcript)}
       }
       interim=txt; if(session)live(txt);
-      
+      if(ev.results[ev.results.length-1].isFinal){try{r.stop()}catch(x){}}
     };
     r.onerror=function(ev){
       if(r!==rec)return;
@@ -163,6 +163,12 @@ var FALLBACK_CSV = "";
       if(!c.length){
         emptyRuns++;
         live('');
+        var heardAudio=trail.indexOf('audiostart')>=0;
+        if(!tapMode&&!heardAudio){                   // iPhone ne dabate hi mic start hone nahi diya -> tap mode
+          tapMode=true; try{localStorage.setItem('sf_tap','1')}catch(e){}
+          $('msg').textContent='Is phone par dabake rakhna kaam nahi kar raha. Ab mic ko tap karo, bolo, phir dubara tap karke roko.';
+          return;
+        }
         $('msg').textContent='Kuch sunayi nahi diya, dubara bolo ['+VER+' '+LANGS[li]+' '+trail.join('>')+']';
         showType();return}
       emptyRuns=0;
@@ -191,8 +197,8 @@ var FALLBACK_CSV = "";
     if(session)return;
     if(!SR){bad('Is browser me voice nahi');$('msg').textContent='Safari / Chrome me kholo (WhatsApp ke andar nahi)';return}
     clearTimeout(guardTimer); sid++;
-    clear(); session=true; autoStop=false; pressT=Date.now(); wantStop=false; heard=[]; interim=''; err=''; trail=[];
-    mic.classList.add('on'); $('msg').textContent='Bolo... (dabake rakho)';
+    clear(); session=true; wantStop=false; heard=[]; interim=''; err=''; trail=[];
+    mic.classList.add('on'); $('msg').textContent=tapMode?'Bolo... (khatam hone par dubara tap karo)':'Bolo... (dabake rakho)';
     try{ if(window.speechSynthesis)speechSynthesis.cancel() }catch(x){}
     doStart();                                       // user ke touch ke turant andar, bina delay (iPhone ke liye zaroori)
   }
@@ -215,12 +221,7 @@ var FALLBACK_CSV = "";
     press();
   });
   mic.addEventListener('pointerup',function(e){ if(tapMode)return; e.preventDefault();release()});
-  mic.addEventListener('pointercancel',function(){
-    if(!session)return;
-    if(Date.now()-pressT<1500){ autoStop=true; return }   // iPhone ne shuru me touch cancel kiya: bolna band hone par khud ruk jayega
-    release();
-  });
-  ['touchstart','touchend','touchcancel'].forEach(function(n){ mic.addEventListener(n,function(e){ if(e.cancelable)e.preventDefault() },{passive:false}) });
+  mic.addEventListener('pointercancel',function(){ if(!tapMode)release()});
   mic.addEventListener('click',function(){ if(!tapMode)return; session?release():press() });
   mic.addEventListener('contextmenu',function(e){e.preventDefault()});
   mic.addEventListener('keydown',function(e){if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();press()}});
