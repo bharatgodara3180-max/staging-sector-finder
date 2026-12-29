@@ -122,7 +122,10 @@ var FALLBACK_CSV = "";
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   var rec=null, session=false, running=false, wantStop=false, retryTimer=null, emptyRuns=0, sid=0, guardTimer=null;
   var heard=[], interim='', err='', trail=[];
-  var tapMode=false; try{ tapMode=localStorage.getItem('sf_tap')==='1' }catch(e){}
+  var VER='v5';
+  var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  var tapMode=isIOS;                                 // iPhone par dabake rakhte hi touch cancel ho jata hai -> tap mode
+  try{ if(localStorage.getItem('sf_tap')==='1')tapMode=true }catch(e){}
   var mic=$('mic');
   function live(t){ $('out').innerHTML=t?'<div class="live">'+esc(t)+'</div>':'' }
   function getRec(){
@@ -160,7 +163,7 @@ var FALLBACK_CSV = "";
           $('msg').textContent='Is phone par dabake rakhna kaam nahi kar raha. Ab mic ko tap karo, bolo, phir dubara tap karke roko.';
           return;
         }
-        $('msg').textContent='Kuch sunayi nahi diya, dubara bolo ['+trail.join('>')+']';return}
+        $('msg').textContent='Kuch sunayi nahi diya, dubara bolo ['+VER+' '+trail.join('>')+']';return}
       emptyRuns=0;
       $('msg').textContent='Suna: "'+c[0]+'"';
       lookup(c);
