@@ -120,14 +120,14 @@ var FALLBACK_CSV = "";
   }
   /* ---- push to talk (dabake rakho = sun raha hai, chhodo = search) ---- */
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  var rec=null, session=false, running=false, wantStop=false, startTimer=null, lastEnd=0;
+  var rec=null, session=false, running=false, wantStop=false, retryTimer=null, emptyRuns=0;
   var heard=[], interim='', err='';
   var mic=$('mic');
   function live(t){ $('out').innerHTML=t?'<div class="live">'+esc(t)+'</div>':'' }
   function getRec(){
-    if(rec)return rec;               // ek hi instance baar baar use hota hai (iPhone Safari ki bug se bachne ke liye)
+    if(rec)return rec;
     var r=new SR();
-    r.lang='en-IN'; r.interimResults=true; r.maxAlternatives=5; r.continuous=true;
+    r.lang='en-IN'; r.interimResults=true; r.maxAlternatives=5; r.continuous=false;
     r.onstart=function(){ running=true; if(wantStop){try{r.stop()}catch(x){}} };
     r.onresult=function(ev){
       var txt='';
@@ -144,12 +144,15 @@ var FALLBACK_CSV = "";
       if(m[ev.error])$('msg').textContent=m[ev.error];
     };
     r.onend=function(){
-      running=false; lastEnd=Date.now(); mic.classList.remove('on');
+      running=false; mic.classList.remove('on');
       if(!session)return;
       session=false;
       if(err&&err!=='no-speech'&&err!=='aborted')return;
       var c=heard.length?heard:(interim?[interim]:[]);
-      if(!c.length){live('');$('msg').textContent='Kuch sunayi nahi diya, dabake rakho aur bolo';return}
+      if(!c.length){
+        emptyRuns++; rec=null;                      // agli baar naya voice object banega
+        live('');$('msg').textContent='Kuch sunayi nahi diya, dubara dabake bolo'+(err?' ('+err+')':'');return}
+      emptyRuns=0;
       $('msg').textContent='Suna: "'+c[0]+'"';
       lookup(c);
     };
@@ -158,7 +161,14 @@ var FALLBACK_CSV = "";
   function doStart(){
     var r=getRec();
     try{ r.start() }
-    catch(x){ try{r.abort()}catch(y){}; setTimeout(function(){ try{r.start()}catch(z){ session=false; mic.classList.remove('on'); $('msg').textContent='Mic start nahi hua, dubara dabao' } },400) }
+    catch(x){
+      try{r.abort()}catch(y){}
+      clearTimeout(retryTimer);
+      retryTimer=setTimeout(function(){
+        retryTimer=null; if(!session)return;
+        try{ getRec().start() }catch(z){ session=false; mic.classList.remove('on'); $('msg').textContent='Mic start nahi hua, dubara dabao' }
+      },350);
+    }
   }
   function press(){
     if(session)return;
@@ -166,23 +176,22 @@ var FALLBACK_CSV = "";
     clear(); session=true; wantStop=false; heard=[]; interim=''; err='';
     mic.classList.add('on'); $('msg').textContent='Bolo... (dabake rakho)';
     try{ if(window.speechSynthesis)speechSynthesis.cancel() }catch(x){}
-    var wait=Math.max(0,450-(Date.now()-lastEnd));       // pichhla session poori tarah band hone do
-    startTimer=setTimeout(function(){startTimer=null;doStart()},wait);
+    doStart();                                       // user ke touch ke turant andar, bina delay (iPhone ke liye zaroori)
   }
   function release(){
     if(!session)return;
-    if(startTimer){ clearTimeout(startTimer); startTimer=null; session=false; mic.classList.remove('on'); $('msg').textContent=''; return }
     wantStop=true;
+    if(retryTimer){ clearTimeout(retryTimer); retryTimer=null; session=false; mic.classList.remove('on'); $('msg').textContent=''; return }
     if(running){ try{rec.stop()}catch(x){} }
-    // agar iPhone ne end event nahi diya to 2.5 sec baad khud nikal lo
-    setTimeout(function(){ if(session&&rec){ try{rec.abort()}catch(x){}; if(session&&!running){ rec.onend() } } },2500);
+    setTimeout(function(){ if(session&&rec){ try{rec.abort()}catch(x){}; setTimeout(function(){ if(session&&rec&&rec.onend)rec.onend() },300) } },3000);
   }
-  var lastTouch=0;
-  mic.addEventListener('touchstart',function(e){e.preventDefault();lastTouch=Date.now();press()},{passive:false});
-  mic.addEventListener('touchend',function(e){e.preventDefault();lastTouch=Date.now();release()},{passive:false});
-  mic.addEventListener('touchcancel',function(e){lastTouch=Date.now();release()});
-  mic.addEventListener('mousedown',function(e){if(Date.now()-lastTouch<800)return;e.preventDefault();press()});
-  window.addEventListener('mouseup',function(){if(Date.now()-lastTouch<800)return;release()});
+  mic.addEventListener('pointerdown',function(e){
+    e.preventDefault();
+    try{mic.setPointerCapture(e.pointerId)}catch(x){}
+    press();
+  });
+  mic.addEventListener('pointerup',function(e){e.preventDefault();release()});
+  mic.addEventListener('pointercancel',function(){release()});
   mic.addEventListener('contextmenu',function(e){e.preventDefault()});
   mic.addEventListener('keydown',function(e){if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();press()}});
   mic.addEventListener('keyup',function(e){if(e.key===' '||e.key==='Enter')release()});
