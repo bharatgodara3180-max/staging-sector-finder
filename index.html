@@ -13,13 +13,14 @@
   body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;
        -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   #msg{min-height:20px}
-  #mic{position:fixed;left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;border:0;padding:0;
+  #app{position:fixed;left:0;right:0;top:0;height:100%;overflow:hidden}
+  #mic{position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;border:0;padding:0;
        background:linear-gradient(145deg,var(--acc),var(--acc2));color:#fff;cursor:pointer;touch-action:none;outline:none;
        box-shadow:0 10px 30px var(--ring);transition:transform .12s,box-shadow .2s,background .2s;display:flex;align-items:center;justify-content:center}
   #mic svg{width:64px;height:64px;fill:currentColor;pointer-events:none}
   #mic.on{transform:scale(1.08);background:linear-gradient(145deg,#ef4444,#dc2626);animation:ring 1.1s infinite}
   @keyframes ring{0%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}100%{box-shadow:0 0 0 36px rgba(239,68,68,0)}}
-  #out{position:fixed;left:0;right:0;bottom:calc(50% + 100px);top:16px;display:flex;align-items:flex-end;justify-content:center;padding:0 16px;pointer-events:none}
+  #out{position:absolute;left:0;right:0;bottom:calc(50% + 100px);top:16px;display:flex;align-items:flex-end;justify-content:center;padding:0 16px;pointer-events:none}
   .card{max-width:440px;width:100%;background:var(--card);border-radius:22px;padding:22px 18px;text-align:center;box-shadow:0 8px 30px rgba(15,23,42,.12);animation:pop .18s ease-out}
   @keyframes pop{from{transform:translateY(8px) scale(.97);opacity:0}to{transform:none;opacity:1}}
   .card .code{font-size:min(26vw,120px);font-weight:800;line-height:1;color:var(--ok);word-break:break-word}
@@ -29,14 +30,16 @@
   .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px;pointer-events:auto}
   .chip{border:1px solid var(--mut);background:transparent;color:var(--fg);padding:9px 14px;border-radius:999px;font-size:16px;cursor:pointer}
   .chip b{margin-left:6px;color:var(--ok)}
-  #msg{position:fixed;left:0;right:0;top:calc(50% + 100px);text-align:center;color:var(--mut);font-size:15px;padding:0 20px}
+  #msg{position:absolute;left:0;right:0;top:calc(50% + 92px);text-align:center;color:var(--mut);font-size:15px;padding:0 20px}
 </style>
 </head>
 <body>
+<div id="app">
 <div id="out"></div>
-<button id="mic" aria-label="Dabake rakho aur bolo"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg></button>
+<button id="mic" aria-label="Tap karo aur bolo"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg></button>
 <div id="msg"></div>
-<div id="typ" style="display:none;position:fixed;left:0;right:0;top:calc(50% + 190px);padding:0 24px;text-align:center"><input id="typq" placeholder="ya yahan type karo / keyboard ka mic use karo" autocomplete="off" style="width:100%;max-width:420px;padding:12px 14px;border-radius:12px;border:1px solid var(--mut);background:var(--card);color:var(--fg);font-size:16px;-webkit-user-select:text;user-select:text"></div>
+<div id="typ" style="position:absolute;left:0;right:0;top:calc(50% + 128px);padding:0 24px;text-align:center"><input id="typq" type="text" inputmode="text" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Mic tap karo, phir keyboard ka mic dabao" style="width:100%;max-width:420px;padding:13px 16px;border-radius:14px;border:1px solid var(--mut);background:var(--card);color:var(--fg);font-size:17px;text-align:center;-webkit-user-select:text;user-select:text"></div>
+</div>
 <script>
 /* ===== SETTINGS ===== */
 // Google Sheet: File -> Share -> Publish to web -> (sheet tab) -> CSV -> Publish, aur wo link yahan daalo.
@@ -119,118 +122,32 @@ var FALLBACK_CSV = "";
       .catch(function(){try{var t=localStorage.getItem('sf_csv');if(t&&!rows.length)setRows(t)}catch(e){}
         if(!rows.length)$('msg').textContent='Sheet load nahi hui'});
   }
-  /* ---- push to talk (dabake rakho = sun raha hai, chhodo = search) ---- */
-  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  var rec=null, session=false, running=false, wantStop=false, retryTimer=null, emptyRuns=0, sid=0, guardTimer=null;
-  var heard=[], interim='', err='', trail=[];
-  var VER='v8';
-  var LANGS=['en-US'], li=0;
-  var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  var tapMode=isIOS;                                 // iPhone par dabake rakhte hi touch cancel ho jata hai -> tap mode
-  try{ if(localStorage.getItem('sf_tap')==='1')tapMode=true }catch(e){}
-  var mic=$('mic');
-  function live(t){ $('out').innerHTML=t?'<div class="live">'+esc(t)+'</div>':'' }
-  function getRec(){
-    if(rec)return rec;                               // har session ke liye naya object (diag A jaisa)
-    var r=new SR();
-    r.lang='en-US'; r.interimResults=true; r.maxAlternatives=1; r.continuous=false;
-    ['audiostart','soundstart','speechstart','speechend','soundend','audioend','nomatch'].forEach(function(n){ r['on'+n]=function(){ if(r===rec)trail.push(n) } });
-    r.onstart=function(){ if(r!==rec)return; trail.push('start'); running=true; if(wantStop){try{r.stop()}catch(x){}} };
-    r.onresult=function(ev){
-      if(r!==rec)return;
-      var txt='';
-      for(var i=0;i<ev.results.length;i++){
-        var res=ev.results[i];
-        txt+=(txt?' ':'')+res[0].transcript;
-        if(res.isFinal&&i===ev.results.length-1){heard=[];for(var j=0;j<res.length;j++)heard.push(res[j].transcript)}
-      }
-      interim=txt; if(session)live(txt);
-    };
-    r.onerror=function(ev){
-      if(r!==rec)return;
-      err=ev.error; trail.push('err:'+ev.error);
-      var m={'not-allowed':'Mic ki permission allow karo (Settings me bhi check karo)','service-not-allowed':'Mic / Siri dictation band hai -- iPhone Settings me on karo','audio-capture':'Mic nahi mila','network':'Internet chahiye'};
-      if(m[ev.error])$('msg').textContent=m[ev.error];
-    };
-    r.onend=function(){
-      if(r!==rec)return; rec=null;                  // is object ka kaam khatam, agli baar naya banega
-      trail.push('end'); running=false; clearTimeout(guardTimer); mic.classList.remove('on');
-      if(!session)return;
-      session=false;
-      if(err&&err!=='no-speech'&&err!=='aborted')return;
-      var c=heard.length?heard:(interim?[interim]:[]);
-      if(!c.length){
-        emptyRuns++;
-        live('');
-        var heardAudio=trail.indexOf('audiostart')>=0;
-        if(!tapMode&&!heardAudio){                   // iPhone ne dabate hi mic start hone nahi diya -> tap mode
-          tapMode=true; try{localStorage.setItem('sf_tap','1')}catch(e){}
-          $('msg').textContent='Is phone par dabake rakhna kaam nahi kar raha. Ab mic ko tap karo, bolo, phir dubara tap karke roko.';
-          return;
-        }
-        $('msg').textContent='Kuch sunayi nahi diya, dubara bolo ['+VER+' '+LANGS[li]+' '+trail.join('>')+']';
-        showType();return}
-      emptyRuns=0;
-      $('msg').textContent='Suna: "'+c[0]+'"';
-      lookup(c);
-      
-    };
-    rec=r; return r;
+  /* ---- keyboard ka mic (iPhone dictation) ---- */
+  var mic=$('mic'), q=$('typq'), app=$('app'), tm=null;
+  function fit(){                                   // keyboard khulne par layout visible hisse me aa jaye
+    var v=window.visualViewport; if(!v)return;
+    app.style.top=v.offsetTop+'px'; app.style.height=v.height+'px';
   }
-  function showType(){
-    var t=$('typ'); if(t)t.style.display='block';
+  if(window.visualViewport){ visualViewport.addEventListener('resize',fit); visualViewport.addEventListener('scroll',fit); fit() }
+  function go(){
+    clearTimeout(tm);
+    var v=q.value.trim(); if(v.length<2)return;
+    lookup([v]);
+    $('msg').textContent='Suna: "'+v+'"';
+    q.blur();                                       // keyboard band, result dikhe
   }
-  function doStart(){
-    var r=getRec();
-    try{ r.start() }
-    catch(x){
-      try{r.abort()}catch(y){}
-      clearTimeout(retryTimer);
-      retryTimer=setTimeout(function(){
-        retryTimer=null; if(!session)return;
-        try{ getRec().start() }catch(z){ session=false; mic.classList.remove('on'); $('msg').textContent='Mic start nahi hua, dubara dabao' }
-      },350);
-    }
-  }
-  function press(){
-    if(session)return;
-    if(!SR){bad('Is browser me voice nahi');$('msg').textContent='Safari / Chrome me kholo (WhatsApp ke andar nahi)';return}
-    clearTimeout(guardTimer); sid++;
-    clear(); session=true; wantStop=false; heard=[]; interim=''; err=''; trail=[];
-    mic.classList.add('on'); $('msg').textContent=tapMode?'Bolo... (khatam hone par dubara tap karo)':'Bolo... (dabake rakho)';
-    try{ if(window.speechSynthesis)speechSynthesis.cancel() }catch(x){}
-    doStart();                                       // user ke touch ke turant andar, bina delay (iPhone ke liye zaroori)
-  }
-  function release(){
-    if(!session)return;
-    wantStop=true;
-    if(retryTimer){ clearTimeout(retryTimer); retryTimer=null; session=false; mic.classList.remove('on'); $('msg').textContent=''; return }
-    if(running){ try{rec.stop()}catch(x){} }
-    var my=sid, mine=rec; clearTimeout(guardTimer);
-    guardTimer=setTimeout(function(){          // sirf isi session ke liye, naye session ko kabhi nahi chhuta
-      if(!session||my!==sid||!mine||mine!==rec)return;
-      try{mine.abort()}catch(x){}
-      setTimeout(function(){ if(session&&my===sid&&mine===rec&&mine.onend)mine.onend() },300);
-    },4000);
-  }
-  mic.addEventListener('pointerdown',function(e){
-    if(tapMode)return;
-    e.preventDefault();
-    try{mic.setPointerCapture(e.pointerId)}catch(x){}
-    press();
+  mic.addEventListener('click',function(){
+    clearTimeout(tm); q.value=''; clear();
+    $('msg').textContent='Keyboard ka mic dabao aur bolo';
+    q.focus();                                      // user ke tap ke andar hi, tabhi iPhone keyboard kholta hai
   });
-  mic.addEventListener('pointerup',function(e){ if(tapMode)return; e.preventDefault();release()});
-  mic.addEventListener('pointercancel',function(){ if(!tapMode)release()});
-  mic.addEventListener('click',function(){ if(!tapMode)return; session?release():press() });
-  mic.addEventListener('contextmenu',function(e){e.preventDefault()});
-  mic.addEventListener('keydown',function(e){if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();press()}});
-  mic.addEventListener('keyup',function(e){if(e.key===' '||e.key==='Enter')release()});
-  $('typq').addEventListener('keydown',function(e){ if(e.key==='Enter'){ var v=this.value.trim(); if(v){clear();lookup([v])} } });
-  try{
-    var st=sessionStorage.getItem('sf_state');
-    if(st){ sessionStorage.removeItem('sf_state'); st=JSON.parse(st);
-      $('out').innerHTML=st.out||''; $('msg').textContent=st.msg||''; if(st.typ)$('typ').style.display='block'; }
-  }catch(e){}
+  q.addEventListener('input',function(){
+    clearTimeout(tm);
+    live(q.value);
+    tm=setTimeout(go,1400);                          // bolna ruka -> khud search
+  });
+  q.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); go() } });
+  function live(t){ $('out').innerHTML=t?'<div class="live">'+esc(t)+'</div>':'' }
   load(); setInterval(load,600000);
 })();
 </script>
