@@ -120,7 +120,7 @@ var FALLBACK_CSV = "";
   }
   /* ---- push to talk (dabake rakho = sun raha hai, chhodo = search) ---- */
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  var rec=null, session=false, running=false, wantStop=false, retryTimer=null, emptyRuns=0;
+  var rec=null, session=false, running=false, wantStop=false, retryTimer=null, emptyRuns=0, sid=0, guardTimer=null;
   var heard=[], interim='', err='', trail=[];
   var tapMode=false; try{ tapMode=localStorage.getItem('sf_tap')==='1' }catch(e){}
   var mic=$('mic');
@@ -146,7 +146,7 @@ var FALLBACK_CSV = "";
       if(m[ev.error])$('msg').textContent=m[ev.error];
     };
     r.onend=function(){
-      trail.push('end'); running=false; mic.classList.remove('on');
+      trail.push('end'); running=false; clearTimeout(guardTimer); mic.classList.remove('on');
       if(!session)return;
       session=false;
       if(err&&err!=='no-speech'&&err!=='aborted')return;
@@ -182,6 +182,7 @@ var FALLBACK_CSV = "";
   function press(){
     if(session)return;
     if(!SR){bad('Is browser me voice nahi');$('msg').textContent='Safari / Chrome me kholo (WhatsApp ke andar nahi)';return}
+    clearTimeout(guardTimer); sid++;
     clear(); session=true; wantStop=false; heard=[]; interim=''; err=''; trail=[];
     mic.classList.add('on'); $('msg').textContent=tapMode?'Bolo... (khatam hone par dubara tap karo)':'Bolo... (dabake rakho)';
     try{ if(window.speechSynthesis)speechSynthesis.cancel() }catch(x){}
@@ -192,7 +193,12 @@ var FALLBACK_CSV = "";
     wantStop=true;
     if(retryTimer){ clearTimeout(retryTimer); retryTimer=null; session=false; mic.classList.remove('on'); $('msg').textContent=''; return }
     if(running){ try{rec.stop()}catch(x){} }
-    setTimeout(function(){ if(session&&rec){ try{rec.abort()}catch(x){}; setTimeout(function(){ if(session&&rec&&rec.onend)rec.onend() },300) } },3000);
+    var my=sid; clearTimeout(guardTimer);
+    guardTimer=setTimeout(function(){          // sirf isi session ke liye, naye session ko kabhi nahi chhuta
+      if(!session||my!==sid||!rec)return;
+      try{rec.abort()}catch(x){}
+      setTimeout(function(){ if(session&&my===sid&&rec&&rec.onend)rec.onend() },300);
+    },3000);
   }
   mic.addEventListener('pointerdown',function(e){
     if(tapMode)return;
