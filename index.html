@@ -87,7 +87,7 @@ var FALLBACK_CSV = "";
       $('out').innerHTML='<div class="card bad"><div class="code">Kaun sa?</div><div class="chips">'+
         list.map(function(t,i){return '<button class="chip" data-i="'+i+'">'+esc(t.r.sector)+'<b>'+esc(t.r.code)+'</b></button>'}).join('')+'</div></div>';
       Array.prototype.forEach.call($('out').querySelectorAll('.chip'),function(b){
-        b.onclick=function(){show(list[+b.getAttribute('data-i')].r)}});
+        b.onclick=function(){show(list[+b.getAttribute('data-i')].r);persistReload()}});
       return;
     }
     bad('Nahi mila');
@@ -123,7 +123,7 @@ var FALLBACK_CSV = "";
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   var rec=null, session=false, running=false, wantStop=false, retryTimer=null, emptyRuns=0, sid=0, guardTimer=null;
   var heard=[], interim='', err='', trail=[];
-  var VER='v6';
+  var VER='v7';
   var LANGS=['en-US','en-IN','en-GB'], li=0; try{ li=parseInt(localStorage.getItem('sf_li')||'0',10)||0 }catch(e){}
   var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   var tapMode=isIOS;                                 // iPhone par dabake rakhte hi touch cancel ho jata hai -> tap mode
@@ -169,12 +169,22 @@ var FALLBACK_CSV = "";
           li=(li+1)%LANGS.length; try{localStorage.setItem('sf_li',String(li))}catch(e){}
         }
         $('msg').textContent='Kuch sunayi nahi diya, dubara bolo ['+VER+' '+LANGS[li]+' '+trail.join('>')+']';
-        showType();return}
+        showType();persistReload();return}
       emptyRuns=0;
       $('msg').textContent='Suna: "'+c[0]+'"';
       lookup(c);
+      if(!$('out').querySelector('.chip'))persistReload();
     };
     rec=r; return r;
+  }
+  // iPhone Safari ki bug: ek page par dusri baar voice nahi sunta. Isliye har session ke baad page reload hota hai
+  // aur result wapas dikha diya jata hai.
+  function persistReload(){
+    if(!isIOS)return;
+    try{
+      sessionStorage.setItem('sf_state',JSON.stringify({out:$('out').innerHTML,msg:$('msg').textContent,typ:$('typ').style.display==='block'}));
+    }catch(e){return}
+    setTimeout(function(){ location.reload() },350);
   }
   function showType(){
     var t=$('typ'); if(t)t.style.display='block';
@@ -225,6 +235,11 @@ var FALLBACK_CSV = "";
   mic.addEventListener('keydown',function(e){if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();press()}});
   mic.addEventListener('keyup',function(e){if(e.key===' '||e.key==='Enter')release()});
   $('typq').addEventListener('keydown',function(e){ if(e.key==='Enter'){ var v=this.value.trim(); if(v){clear();lookup([v])} } });
+  try{
+    var st=sessionStorage.getItem('sf_state');
+    if(st){ sessionStorage.removeItem('sf_state'); st=JSON.parse(st);
+      $('out').innerHTML=st.out||''; $('msg').textContent=st.msg||''; if(st.typ)$('typ').style.display='block'; }
+  }catch(e){}
   load(); setInterval(load,600000);
 })();
 </script>
